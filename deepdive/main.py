@@ -8,7 +8,7 @@ def main():
     """Run the application."""
     settings = get_settings()
     uvicorn.run(
-        "api.main:app",
+        "api.app:app",
         host=settings.host,
         port=settings.port,
         reload=settings.debug,
