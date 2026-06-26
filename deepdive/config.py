@@ -12,12 +12,13 @@ class Settings(BaseSettings):
     debug: bool = False
     host: str = "0.0.0.0"
     port: int = 8000
+    log_level: str = "INFO"
 
     # LLM
     openai_base_url: str = ""
     openai_api_key: str = ""
     llm_model: str = "mimo-v2.5-pro"
-
+    
     # Search
     tavily_api_key: str = ""
 

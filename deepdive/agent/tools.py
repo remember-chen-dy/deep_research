@@ -9,6 +9,8 @@ from markdownify import markdownify
 from tavily import TavilyClient
 from typing_extensions import Annotated, Literal
 
+from logger import logger
+
 load_dotenv()
 
 tavily_client = TavilyClient(api_key=os.getenv("TAVILY_API_KEY"))
@@ -45,9 +47,11 @@ def tavily_search(
     Returns:
         Search results with full webpage content as markdown
     """
+    logger.info(f"Tavily search: query={query}, max_results={max_results}, topic={topic}")
     search_results = tavily_client.search(
         query, max_results=max_results, topic=topic
     )
+    logger.info(f"Tavily search returned {len(search_results.get('results', []))} results")
 
     result_texts = []
     for result in search_results.get("results", []):

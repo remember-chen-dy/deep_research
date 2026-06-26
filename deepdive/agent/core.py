@@ -13,6 +13,7 @@ from deepagents.backends import CompositeBackend, FilesystemBackend, StateBacken
 from agent.prompts import COORDINATION, RESEARCHER, RESEARCH_WORKFLOW
 from agent.tools import tavily_search, think_tool
 from config import get_settings
+from logger import logger
 
 load_dotenv()
 
@@ -24,6 +25,7 @@ def _build_agent(model_name: str | None = None):
     """Build the deep research agent."""
     settings = get_settings()
     model_name = model_name or settings.llm_model
+    logger.info(f"Building agent with model: {model_name}")
 
     # LLM
     model = init_chat_model(
@@ -77,6 +79,7 @@ async def run_research(
 
     Yields dicts with keys: stage, message, agent, report, quality_score
     """
+    logger.info(f"Starting research: query={query[:50]}..., model={model}, depth={depth}")
     agent = _build_agent(model)
 
     yield {"stage": "planning", "message": "正在构建研究 Agent..."}

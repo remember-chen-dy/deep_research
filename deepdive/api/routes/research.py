@@ -15,6 +15,7 @@ from api.schemas import (
 )
 from api.sse import get_sse_manager, remove_sse_manager
 from db.models import Database, ResearchRecord
+from logger import logger
 
 router = APIRouter(prefix="/api/research", tags=["research"])
 
@@ -30,6 +31,7 @@ async def create_research(
     """Submit a new research task. Returns immediately with task_id."""
     task_id = str(uuid.uuid4())[:8]
     now = datetime.now(timezone.utc)
+    logger.info(f"New research task: id={task_id}, query={request.query[:50]}...")
 
     task = ResearchResponse(
         id=task_id,
