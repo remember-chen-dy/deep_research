@@ -85,7 +85,7 @@ export default function DashboardLayout() {
                   'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all',
                   active
                     ? 'bg-accent-green/10 text-accent-green shadow-[0_0_16px_rgba(16,185,129,0.08)]'
-                    : 'text-ink-secondary hover:bg-fresh-subtle/60 hover:text-ink-primary'
+                    : 'text-ink-secondary hover:bg-fresh-subtle hover:text-ink-primary'
                 )}
               >
                 <Icon className={cn('w-[18px] h-[18px]', active && 'text-accent-green')} />
@@ -99,7 +99,7 @@ export default function DashboardLayout() {
         <div className="absolute bottom-0 left-0 right-0 border-t border-fresh-border p-4">
           <Link
             to="/"
-            className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink-secondary transition-colors hover:bg-fresh-subtle/60 hover:text-ink-primary"
+            className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-ink-secondary transition-colors hover:bg-fresh-subtle hover:text-ink-primary"
           >
             <ArrowLeft className="w-[18px] h-[18px]" />
             {t('dash.backHome')}

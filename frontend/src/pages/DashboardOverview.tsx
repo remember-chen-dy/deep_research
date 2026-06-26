@@ -38,7 +38,7 @@ export default function DashboardOverview() {
   return (
     <div className="mx-auto max-w-7xl space-y-8">
       {/* Welcome banner */}
-      <div className="relative overflow-hidden rounded-2xl border border-fresh-border bg-gradient-to-br from-fresh-surface to-fresh-subtle/40 p-8 shadow-sm">
+      <div className="relative overflow-hidden rounded-2xl border border-fresh-border bg-fresh-surface p-8 shadow-sm">
         <div className="pointer-events-none absolute -top-12 -right-12 h-48 w-48 rounded-full bg-accent-mint/15 blur-3xl" />
         <div className="relative">
           <h2 className="font-display text-2xl font-bold text-ink-primary md:text-3xl">
@@ -83,7 +83,7 @@ export default function DashboardOverview() {
             {recentActivity.map((item, i) => (
               <div
                 key={i}
-                className="flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-fresh-subtle/50"
+                className="flex items-center gap-3 rounded-xl px-3 py-3 transition-colors hover:bg-fresh-subtle"
               >
                 {item.status === 'completed' ? (
                   <CheckCircle2 className="w-5 h-5 shrink-0 text-accent-green" />

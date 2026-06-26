@@ -26,7 +26,7 @@ export default function ResourcesPage() {
               href={href}
               target="_blank"
               rel="noreferrer"
-              className="group flex gap-4 rounded-2xl border border-fresh-border bg-fresh-surface p-5 shadow-sm transition-all hover:border-accent-green/30 hover:bg-fresh-subtle/40 hover:shadow-md"
+              className="group flex gap-4 rounded-2xl border border-fresh-border bg-fresh-surface p-5 shadow-sm transition-all hover:border-accent-green/30 hover:bg-fresh-subtle hover:shadow-md"
             >
               <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-fresh-subtle text-accent-green transition-colors group-hover:bg-accent-green group-hover:text-white">
                 <Icon className="w-5 h-5" />
