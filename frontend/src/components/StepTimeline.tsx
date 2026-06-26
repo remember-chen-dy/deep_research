@@ -30,7 +30,7 @@ export default function StepTimeline({
               'relative flex items-start gap-4 rounded-xl border p-4 transition-all',
               isActive && 'border-accent-green/40 bg-accent-green/5 shadow-[0_0_20px_rgba(16,185,129,0.08)]',
               isDone && 'border-fresh-border bg-fresh-subtle/40',
-              isPending && 'border-fresh-border/60 bg-fresh-surface/40 opacity-70'
+              isPending && 'border-fresh-border bg-fresh-surface'
             )}
           >
             <div
