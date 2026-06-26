@@ -1,0 +1,54 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --fresh-bg: #f0fdf4;
+    --fresh-surface: #ffffff;
+    --fresh-subtle: #ecfdf5;
+    --fresh-border: rgba(16, 185, 129, 0.16);
+    --accent-green: #10b981;
+    --accent-mint: #34d399;
+    --accent-lime: #84cc16;
+    --accent-leaf: #22c55e;
+    --ink-primary: #14302a;
+    --ink-secondary: #5a7268;
+    --ink-muted: #8aa89e;
+  }
+
+  * {
+    border-color: var(--fresh-border);
+    font-style: normal;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-fresh-bg text-ink-primary font-body antialiased;
+    background-image:
+      radial-gradient(circle at 15% 20%, rgba(52, 211, 153, 0.10) 0%, transparent 40%),
+      radial-gradient(circle at 85% 80%, rgba(132, 204, 22, 0.08) 0%, transparent 40%);
+    background-attachment: fixed;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .gradient-text {
+    @apply bg-clip-text text-transparent bg-gradient-to-r from-accent-green via-accent-mint to-accent-lime;
+  }
+
+  .glass-card {
+    @apply bg-fresh-surface/70 backdrop-blur-md border border-fresh-border;
+  }
+}

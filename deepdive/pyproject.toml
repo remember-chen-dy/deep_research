@@ -1,0 +1,49 @@
+[project]
+name = "deepdive"
+version = "0.1.0"
+description = "Multi-Agent Deep Research System"
+requires-python = ">=3.11"
+dependencies = [
+    # Web framework
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.34.0",
+    "sse-starlette>=2.0.0",
+    # Agent framework
+    "langgraph>=0.4.0",
+    "deepagents>=0.6.8",
+    "langchain-openai>=1.2.2",
+    "langchain-anthropic>=1.4.6",
+    "langchain-google-genai>=4.2.4",
+    # Tools
+    "tavily-python>=0.7.25",
+    "langchain-tavily>=0.2.18",
+    "httpx>=0.28.1",
+    "markdownify>=1.2.2",
+    # Database
+    "sqlalchemy>=2.0.0",
+    "aiosqlite>=0.21.0",
+    # Utils
+    "pydantic>=2.13.4",
+    "pydantic-settings>=2.0.0",
+    "python-dotenv>=1.2.2",
+    "rich>=15.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "mypy>=2.1.0",
+    "ruff>=0.15.16",
+    "pytest>=9.0.0",
+    "pytest-asyncio>=1.0.0",
+]
+
+[build-system]
+requires = ["setuptools>=82.0.1", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["api*", "agent*", "db*"]
+
+[tool.ruff]
+lint.select = ["E", "F", "I", "D", "UP"]
+lint.ignore = ["UP006", "UP007", "UP035", "D417", "E501"]
