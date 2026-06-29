@@ -2,8 +2,8 @@
 
 from pydantic_settings import BaseSettings
 from functools import lru_cache
-
-
+# from baseModel import BaseModelSettings
+from pydantic import Field
 class Settings(BaseSettings):
     """Application settings loaded from .env file."""
 
@@ -17,19 +17,19 @@ class Settings(BaseSettings):
     # LLM
     openai_base_url: str = ""
     openai_api_key: str = ""
-    llm_model: str = "mimo-v2.5-pro"
+    llm_model: str = Field(..., description="LLM model name")
     
     # Search
     tavily_api_key: str = ""
 
     # Database
-    database_url: str = "sqlite+aiosqlite:///./data/deepdive.db"
+    database_url: str = Field(..., description="Database connection URL")
 
     # Agent limits
     max_concurrent_agents: int = 3
     max_iterations: int = 3
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "allow"}
 
 
 @lru_cache

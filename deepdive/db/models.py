@@ -35,6 +35,7 @@ class ResearchRecord(Base):
     quality_score = Column(Integer, nullable=True)
     model = Column(String(50), nullable=False)
     depth = Column(String(20), nullable=False, default="standard")
+    research_type = Column(String(20), nullable=False, default="general")
 
     # 缓存指标
     cache_hit_rate = Column(Float, nullable=True)
@@ -43,14 +44,12 @@ class ResearchRecord(Base):
     # LangSmith
     trace_id = Column(String(64), nullable=True)
 
-    created_at = Column(DateTime, nullable=False, server_default=func.now())
-    completed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    completed_at = Column(DateTime(timezone=True), nullable=True)
     duration_seconds = Column(Float, nullable=True)
 
 
 # ─── Agent 配置表 ───
-
-
 class AgentConfig(Base):
     """Agent 配置"""
 
@@ -62,13 +61,11 @@ class AgentConfig(Base):
     system_prompt = Column(Text, nullable=False)           # 你是一个研究助手...
     tools = Column(JSON, nullable=False, default=list)     # ["tavily_search", "think_tool"]
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, nullable=False, server_default=func.now())
-    updated_at = Column(DateTime, onupdate=func.now())
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
 
 # ─── 研究模板表 ───
-
-
 class ResearchTemplate(Base):
     """研究模板"""
 
@@ -81,8 +78,8 @@ class ResearchTemplate(Base):
     system_prompt = Column(Text, nullable=True)            # 主 Agent 提示词（可选，覆盖默认）
     workflow = Column(JSON, nullable=False, default=dict)  # {"max_iterations": 3, "need_critique": true}
     is_active = Column(Boolean, default=True)
-    created_at = Column(DateTime, nullable=False, server_default=func.now())
-    updated_at = Column(DateTime, onupdate=func.now())
+    created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
 
 # ─── 数据库操作封装 ───
@@ -94,11 +91,6 @@ class Database:
     def __init__(self):
         settings = get_settings()
         db_url = settings.database_url
-
-        # SQLite 需要创建目录
-        if "sqlite" in db_url:
-            db_path = db_url.replace("sqlite+aiosqlite:///", "")
-            os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
 
         self.engine = create_async_engine(db_url, echo=False)
         self.session_factory = async_sessionmaker(

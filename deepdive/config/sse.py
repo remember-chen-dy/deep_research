@@ -1,9 +1,8 @@
 """Server-Sent Events utilities for streaming research progress."""
 
 import asyncio
-import json
 from datetime import datetime, timezone
-from typing import AsyncGenerator, Optional
+from typing import Any, AsyncGenerator, Optional
 
 from api.schemas import SSEDoneEvent, SSEErrorEvent, SSEProgressEvent, ResearchStatus
 
@@ -31,6 +30,14 @@ class SSEManager:
         )
         await self._queue.put(("progress", event.model_dump_json()))
 
+    async def send_cancelled(self, task_id: str):
+        """Send a cancellation event and close the stream."""
+        event = SSEDoneEvent(
+            id=task_id,
+            status=ResearchStatus.CANCELLED,
+        )
+        await self._queue.put(("done", event.model_dump_json()))
+
     async def send_done(
         self,
         task_id: str,
@@ -50,19 +57,24 @@ class SSEManager:
         event = SSEErrorEvent(error=error, detail=detail)
         await self._queue.put(("error", event.model_dump_json()))
 
-    async def stream(self) -> AsyncGenerator[str, None]:
+    async def stream(self) -> AsyncGenerator[dict[str, Any], None]:
         """Yield SSE formatted events from the queue."""
         while True:
             try:
                 event_type, data = await asyncio.wait_for(
                     self._queue.get(), timeout=1.0
                 )
-                yield f"event: {event_type}\ndata: {data}\n\n"
+                yield {
+                    "event": event_type,
+                    "data": data,
+                }
                 if event_type in ("done", "error"):
                     break
             except asyncio.TimeoutError:
                 # Send keepalive comment
-                yield f": keepalive {datetime.now(timezone.utc).isoformat()}\n\n"
+                yield {
+                    "comment": f"keepalive {datetime.now(timezone.utc).isoformat()}",
+                }
 
 
 # Global registry of active SSE managers
@@ -74,6 +86,11 @@ def get_sse_manager(task_id: str) -> SSEManager:
     if task_id not in _active_streams:
         _active_streams[task_id] = SSEManager(task_id)
     return _active_streams[task_id]
+
+
+def find_sse_manager(task_id: str) -> SSEManager | None:
+    """Get an existing SSE manager without creating a new stream."""
+    return _active_streams.get(task_id)
 
 
 def remove_sse_manager(task_id: str):

@@ -1,0 +1,35 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: remember
+      POSTGRES_PASSWORD: ServBay.dev
+      POSTGRES_DB: deepdive
+    ports:
+      - "5432:5432"
+    volumes:
+    #绑定挂载postgres_data卷   - /www/wwwroot/majer_back/postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U remember -d deepdive"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://remember:ServBay.dev@db:5432/deepdive
+      LANGCHAIN_TRACING_V2: "true"
+    env_file:
+      - .env
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./data:/app/data
+
+volumes:
+  postgres_data:

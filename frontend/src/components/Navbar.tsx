@@ -1,7 +1,6 @@
 import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { Menu, X, LayoutDashboard, Leaf } from 'lucide-react';
-import { cn } from '@/lib/utils';
 import { useGSAP } from '@gsap/react';
 import { gsap } from 'gsap';
 import { useLang } from '@/i18n';

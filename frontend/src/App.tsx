@@ -10,8 +10,12 @@ import DashboardOverview from './pages/DashboardOverview';
 import ResearchPage from './pages/ResearchPage';
 import TeamPage from './pages/TeamPage';
 import ResourcesPage from './pages/ResourcesPage';
+import { initResearchReconnect } from './store/research';
 
 gsap.registerPlugin(ScrollTrigger);
+
+// Reconnect to any active research task on app load
+initResearchReconnect();
 
 function ScrollToTop() {
   const { pathname } = useLocation();

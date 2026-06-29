@@ -24,9 +24,19 @@ class ResearchStatus(str, Enum):
     EVALUATING = "evaluating"
     COMPLETED = "completed"
     FAILED = "failed"
+    CANCELLED = "cancelled"
 
 
 # ─── Request Models ───
+
+
+class ResearchType(str, Enum):
+    """Research type presets."""
+
+    GENERAL = "general"          # 通用研究
+    PAPER = "paper"              # 论文研究
+    TECH_STACK = "tech_stack"    # 技术选型
+    MARKET = "market"            # 市场分析
 
 
 class ResearchRequest(BaseModel):
@@ -35,7 +45,8 @@ class ResearchRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=2000, description="Research query")
     model: Optional[str] = Field(None, description="LLM model name (uses default if omitted)")
     max_agents: Optional[int] = Field(None, ge=1, le=5, description="Max parallel sub-agents")
-    depth: ResearchDepth = Field(ResearchDepth.STANDARD, description="Research depth level")
+    # depth: ResearchDepth = Field(ResearchDepth.STANDARD, description="Research depth level")
+    research_type: ResearchType = Field(ResearchType.GENERAL, description="Research type preset")
 
 
 class ExportRequest(BaseModel):

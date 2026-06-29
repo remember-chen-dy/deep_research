@@ -39,6 +39,16 @@
   }
 }
 
+/* Report markdown body */
+.report-body h1 { @apply text-xl font-bold mt-6 mb-3 text-ink-primary; }
+.report-body h2 { @apply text-lg font-bold mt-5 mb-2 text-ink-primary; border-left: 3px solid var(--accent-green); padding-left: 12px; }
+.report-body h3 { @apply text-base font-semibold mt-4 mb-2 text-ink-primary; }
+.report-body p  { @apply leading-relaxed; }
+.report-body ul { @apply pl-5 space-y-1; list-style: disc; }
+.report-body li { @apply leading-relaxed; }
+.report-body strong { @apply text-ink-primary font-semibold; }
+.report-body code { @apply bg-fresh-subtle px-1.5 py-0.5 rounded text-xs; }
+
 @layer utilities {
   .text-balance {
     text-wrap: balance;

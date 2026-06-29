@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { gsap } from 'gsap';
 import { useGSAP } from '@gsap/react';
-import { Search, RotateCcw, Sparkles } from 'lucide-react';
+import { Search, RotateCcw, Sparkles, AlertCircle } from 'lucide-react';
 import { useResearch } from '@/hooks/useResearch';
 import { useLang } from '@/i18n';
 import StepTimeline from './StepTimeline';
@@ -9,7 +9,16 @@ import ReportView from './ReportView';
 
 export default function ResearchInterface() {
   const [input, setInput] = useState('');
-  const { running, currentStep, completedSteps, result, runResearch, reset } = useResearch();
+  const {
+    running,
+    currentStep,
+    completedSteps,
+    progressMessages,
+    result,
+    error,
+    runResearch,
+    reset,
+  } = useResearch();
   const container = useRef<HTMLDivElement>(null);
   const { t } = useLang();
 
@@ -60,6 +69,18 @@ export default function ResearchInterface() {
         </div>
       </form>
 
+      {/* Error */}
+      {error && (
+        <div className="animate-in mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <div>
+            <p className="font-semibold">Research failed</p>
+            <p className="mt-1 text-red-600">{error}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Progress */}
       {(running || completedSteps.length > 0) && (
         <div className="animate-in mb-10">
           <div className="mb-4 flex items-center justify-between">
@@ -75,9 +96,20 @@ export default function ResearchInterface() {
             )}
           </div>
           <StepTimeline currentStep={currentStep} completedSteps={completedSteps} />
+
+          {/* Live progress messages */}
+          {running && progressMessages.length > 0 && (
+            <div className="mt-4 max-h-40 overflow-y-auto rounded-xl border border-fresh-border bg-fresh-subtle p-4">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink-muted">Live</p>
+              {progressMessages.slice(-8).map((msg, i) => (
+                <p key={i} className="text-xs text-ink-secondary leading-relaxed">{msg}</p>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
+      {/* Result */}
       {result && (
         <div className="animate-in">
           <ReportView result={result} />

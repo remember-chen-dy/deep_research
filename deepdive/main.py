@@ -1,14 +1,15 @@
-"""Application entry point."""
+"""Application entry point — 启动 FastAPI 服务"""
 
 import uvicorn
 from config import get_settings
+from api.app import app
 
 
 def main():
-    """Run the application."""
+    """启动 FastAPI 服务"""
     settings = get_settings()
     uvicorn.run(
-        "api.app:app",
+        app,
         host=settings.host,
         port=settings.port,
         reload=settings.debug,
