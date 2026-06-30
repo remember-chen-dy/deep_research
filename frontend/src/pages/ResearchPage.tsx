@@ -13,10 +13,12 @@ import {
   ChevronRight,
   ChevronDown,
   Sparkles,
+  Wrench,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useResearchStore } from '@/store/research';
 import type { ResearchType } from '@/api';
+import AgentStatusPanel from '@/components/AgentStatusPanel';
 import ReportView from '@/components/ReportView';
 
 // ─── Available models ───
@@ -35,52 +37,37 @@ const MODELS = [
 
 // ─── Research type configs ───
 
-const RESEARCH_TYPES: {
-  id: ResearchType;
-  label: string;
-  desc: string;
+const TYPE_STYLE: Record<ResearchType, {
   icon: typeof Globe;
   color: string;
   bgColor: string;
   borderColor: string;
-}[] = [
-  {
-    id: 'general',
-    label: '通用研究',
-    desc: '任意话题的深度调研与分析',
+}> = {
+  general: {
     icon: Globe,
     color: 'text-accent-green',
     bgColor: 'bg-accent-green/10',
     borderColor: 'border-accent-green/30',
   },
-  {
-    id: 'paper',
-    label: '论文研究',
-    desc: '学术论文、文献综述与课题分析',
+  paper: {
     icon: BookOpen,
     color: 'text-blue-500',
     bgColor: 'bg-blue-500/10',
     borderColor: 'border-blue-500/30',
   },
-  {
-    id: 'tech_stack',
-    label: '技术选型',
-    desc: '技术方案对比、框架选择与架构建议',
+  tech_stack: {
     icon: Cpu,
     color: 'text-violet-500',
     bgColor: 'bg-violet-500/10',
     borderColor: 'border-violet-500/30',
   },
-  {
-    id: 'market',
-    label: '市场分析',
-    desc: '行业趋势、竞品分析与市场调研',
+  market: {
     icon: TrendingUp,
     color: 'text-amber-500',
     bgColor: 'bg-amber-500/10',
     borderColor: 'border-amber-500/30',
   },
-];
+};
 
 const STAGE_LABELS: Record<string, string> = {
   pending: '等待中',
@@ -97,26 +84,44 @@ export default function ResearchPage() {
   const {
     query,
     researchType,
+    templateId,
     model,
+    templates,
+    selectedTeam,
+    selectedTools,
     taskId,
     status,
     currentStage,
     progressMessages,
+    agentStatuses,
     result,
     error,
     setQuery,
     setResearchType,
     setModel,
+    loadTemplates,
+    previewTeam,
     startResearch,
     stopResearch,
     reset,
   } = useResearchStore();
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const previewTimerRef = useRef<number | null>(null);
   const [progressCollapsed, setProgressCollapsed] = useState(false);
   const running = status === 'running';
   const done = status === 'done';
   const cancelled = status === 'cancelled';
+
+  useEffect(() => {
+    loadTemplates().catch(() => {});
+  }, [loadTemplates]);
+
+  useEffect(() => {
+    return () => {
+      if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
+    };
+  }, []);
 
   // Auto-scroll progress messages
   useEffect(() => {
@@ -126,10 +131,26 @@ export default function ResearchPage() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!query.trim() || running) return;
-    startResearch(query.trim(), researchType);
+    startResearch(query.trim(), researchType, templateId);
   };
 
-  const selectedType = RESEARCH_TYPES.find((t) => t.id === researchType)!;
+  const selectedTemplate = templates.find((t) => t.id === templateId);
+  const selectedStyle = TYPE_STYLE[researchType] ?? TYPE_STYLE.general;
+  const SelectedIcon = selectedStyle.icon;
+
+  const handleQueryChange = (value: string) => {
+    setQuery(value);
+    if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = window.setTimeout(() => {
+      previewTeam(value, templateId);
+    }, 300);
+  };
+
+  const handleTypeChange = (id: string) => {
+    const type = (id in TYPE_STYLE ? id : 'general') as ResearchType;
+    setResearchType(type, id);
+    previewTeam(query, id);
+  };
 
   return (
     <div className="mx-auto max-w-4xl space-y-8">
@@ -145,18 +166,20 @@ export default function ResearchPage() {
 
       {/* Research type selector */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {RESEARCH_TYPES.map((type) => {
-          const Icon = type.icon;
-          const active = researchType === type.id;
+        {templates.map((template) => {
+          const templateType = (template.id in TYPE_STYLE ? template.id : 'general') as ResearchType;
+          const style = TYPE_STYLE[templateType] ?? TYPE_STYLE.general;
+          const Icon = style.icon;
+          const active = templateId === template.id;
           return (
             <button
-              key={type.id}
-              onClick={() => setResearchType(type.id)}
+              key={template.id}
+              onClick={() => handleTypeChange(template.id)}
               disabled={running}
               className={cn(
                 'group relative flex flex-col items-start gap-2 rounded-xl border p-4 text-left transition-all',
                 active
-                  ? `${type.borderColor} ${type.bgColor} shadow-sm`
+                  ? `${style.borderColor} ${style.bgColor} shadow-sm`
                   : 'border-fresh-border bg-fresh-surface hover:border-fresh-border/80 hover:shadow-sm',
                 running && 'cursor-not-allowed opacity-60',
               )}
@@ -164,13 +187,13 @@ export default function ResearchPage() {
               <div
                 className={cn(
                   'flex h-9 w-9 items-center justify-center rounded-lg transition-colors',
-                  active ? type.bgColor : 'bg-fresh-subtle',
+                  active ? style.bgColor : 'bg-fresh-subtle',
                 )}
               >
                 <Icon
                   className={cn(
                     'h-4.5 w-4.5',
-                    active ? type.color : 'text-ink-muted',
+                    active ? style.color : 'text-ink-muted',
                   )}
                 />
               </div>
@@ -181,20 +204,63 @@ export default function ResearchPage() {
                     active ? 'text-ink-primary' : 'text-ink-secondary',
                   )}
                 >
-                  {type.label}
+                  {template.name}
                 </p>
                 <p className="mt-0.5 text-xs text-ink-muted leading-snug">
-                  {type.desc}
+                  {template.description}
                 </p>
               </div>
               {active && (
-                <div className={cn('absolute right-3 top-3', type.color)}>
+                <div className={cn('absolute right-3 top-3', style.color)}>
                   <CheckCircle2 className="h-4 w-4" />
                 </div>
               )}
             </button>
           );
         })}
+      </div>
+
+      {/* Dynamic team preview */}
+      <div className="rounded-2xl border border-fresh-border bg-fresh-surface p-5 shadow-sm">
+        <div className="mb-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <SelectedIcon className={cn('h-4 w-4', selectedStyle.color)} />
+            <h3 className="text-sm font-semibold text-ink-primary">
+              {selectedTemplate?.name ?? '研究团队'}
+            </h3>
+          </div>
+          <span className="rounded-full bg-fresh-subtle px-2.5 py-1 text-xs text-ink-muted">
+            {selectedTeam.length} agents
+          </span>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          {selectedTeam.map((agent) => (
+            <div key={agent.id} className="rounded-xl border border-fresh-border bg-fresh-subtle p-3">
+              <div className="flex items-center gap-2">
+                <div className={cn('flex h-8 w-8 items-center justify-center rounded-lg text-sm font-bold', selectedStyle.bgColor, selectedStyle.color)}>
+                  {agent.name.slice(0, 1)}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold text-ink-primary">{agent.name}</p>
+                  <p className="truncate text-xs text-ink-muted">{agent.id}</p>
+                </div>
+              </div>
+              <p className="mt-2 max-h-10 overflow-hidden text-xs leading-relaxed text-ink-secondary">
+                {agent.description}
+              </p>
+            </div>
+          ))}
+        </div>
+        {selectedTools.length > 0 && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <Wrench className="h-3.5 w-3.5 text-ink-muted" />
+            {selectedTools.map((tool) => (
+              <span key={tool} className="rounded-md bg-fresh-subtle px-2 py-1 font-mono text-xs text-ink-muted">
+                {tool}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Model selector */}
@@ -231,12 +297,12 @@ export default function ResearchPage() {
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => handleQueryChange(e.target.value)}
             placeholder={
               researchType === 'paper'
                 ? '例如：大语言模型在教育领域的应用研究综述'
                 : researchType === 'tech_stack'
-                ? '例如：2024年最好的React状态管理方案是什么？'
+      ? '例如：2024年最好的React状态管理方案是什么？'
                 : researchType === 'market'
                 ? '例如：中国新能源汽车市场2025年发展趋势'
                 : '输入你想研究的问题...'
@@ -297,11 +363,11 @@ export default function ResearchPage() {
         <div className="rounded-2xl border border-fresh-border bg-fresh-surface p-6 shadow-sm">
           <div className="mb-4 flex items-center justify-between">
             <div className="flex items-center gap-3">
-              <div className={cn('flex h-8 w-8 items-center justify-center rounded-lg', selectedType.bgColor)}>
-                <selectedType.icon className={cn('h-4 w-4', selectedType.color)} />
+              <div className={cn('flex h-8 w-8 items-center justify-center rounded-lg', selectedStyle.bgColor)}>
+                <SelectedIcon className={cn('h-4 w-4', selectedStyle.color)} />
               </div>
               <div>
-                <p className="text-sm font-semibold text-ink-primary">{selectedType.label}</p>
+                <p className="text-sm font-semibold text-ink-primary">{selectedTemplate?.name ?? templateId}</p>
                 <p className="text-xs text-ink-muted">{query}</p>
               </div>
             </div>
@@ -365,6 +431,11 @@ export default function ResearchPage() {
             </div>
           )}
         </div>
+      )}
+
+      {/* Agent status panel */}
+      {Object.keys(agentStatuses).length > 0 && (
+        <AgentStatusPanel agents={agentStatuses} />
       )}
 
       {/* Result */}

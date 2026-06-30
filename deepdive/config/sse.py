@@ -19,6 +19,7 @@ class SSEManager:
         stage: str,
         message: str,
         agent: Optional[str] = None,
+        agent_name: Optional[str] = None,
         progress: Optional[int] = None,
     ):
         """Send a progress event."""
@@ -26,6 +27,7 @@ class SSEManager:
             stage=stage,
             message=message,
             agent=agent,
+            agent_name=agent_name,
             progress=progress,
         )
         await self._queue.put(("progress", event.model_dump_json()))

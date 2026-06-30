@@ -15,8 +15,9 @@ from api.schemas import (
     ResearchDepth,
     ResearchStatus,
 )
+from agent.registry import select_agent_ids
 from config.sse import find_sse_manager, get_sse_manager, remove_sse_manager
-from db.models import Database, ResearchRecord
+from db.models import AgentConfig, Database, ResearchRecord, ResearchTemplate
 from logger import logger
 from agent.core import run_research
 
@@ -34,6 +35,46 @@ TERMINAL_STATUSES = {
 }
 
 
+async def _resolve_template(db: Database, request: ResearchRequest):
+    template_id = request.template_id or request.research_type.value
+    template = await db.get_template(template_id)
+    if not template:
+        template = await db.get_template(request.research_type.value)
+    if not template:
+        raise HTTPException(status_code=404, detail="Research template not found")
+
+    # Load all active agents from DB to build keyword map for routing
+    all_agents = await db.list_agents(active_only=True)
+    agent_keywords = {a.id: (a.keywords or []) for a in all_agents}
+
+    selected_agent_ids = select_agent_ids(
+        query=request.query,
+        template_agents=template.agents or [],
+        workflow=template.workflow or {},
+        agent_keywords=agent_keywords,
+    )
+    agent_payloads = []
+    for agent_id in selected_agent_ids:
+        agent = await db.get_agent(agent_id)
+        if agent and agent.is_active:
+            agent_payloads.append(_agent_payload(agent))
+
+    if not agent_payloads:
+        raise HTTPException(status_code=400, detail="Template has no active agents")
+
+    return template, agent_payloads
+
+
+def _agent_payload(agent: AgentConfig) -> dict:
+    return {
+        "id": agent.id,
+        "name": agent.name,
+        "description": agent.description,
+        "system_prompt": agent.system_prompt,
+        "tools": agent.tools or [],
+    }
+
+# ChatModel API
 @router.post("/chatmodel", response_model=ResearchResponse, status_code=202)
 async def create_research(
     request: ResearchRequest,
@@ -43,6 +84,9 @@ async def create_research(
     task_id = str(uuid.uuid4())[:8]
     now = datetime.now(timezone.utc)
     logger.info(f"New research task: id={task_id}, type={request.research_type.value}, query={request.query[:50]}...")
+    db = Database()
+    template, agent_payloads = await _resolve_template(db, request)
+    selected_agents = [agent["id"] for agent in agent_payloads]
 
     task = ResearchResponse(
         id=task_id,
@@ -50,6 +94,8 @@ async def create_research(
         status=ResearchStatus.PENDING,
         model=request.model or "default",
         # depth=request.depth,
+        template_id=template.id,
+        selected_agents=selected_agents,
         created_at=now,
     )
     _tasks[task_id] = task
@@ -57,20 +103,27 @@ async def create_research(
     _cancel_events[task_id] = cancel_event
 
     # # Save to DB
-    db = Database()
     await db.save_research(ResearchRecord(
         id=task_id,
         query=request.query,
         status=ResearchStatus.PENDING.value,
         model=request.model or "default",
         # depth=request.depth.value,
+        template_id=template.id,
         research_type=request.research_type.value,
         created_at=now,
     ))
 
     # Run research in background
     background_tasks.add_task(
-        _run_research, task_id, request.query, request.model, request.research_type.value, cancel_event
+        _run_research,
+        task_id,
+        request.query,
+        request.model,
+        request.research_type.value,
+        template,
+        agent_payloads,
+        cancel_event,
     )
 
     return task
@@ -117,6 +170,7 @@ async def cancel_research(task_id: str):
             quality_score=record.quality_score,
             model=record.model,
             depth=ResearchDepth(record.depth),
+            template_id=record.template_id,
             created_at=record.created_at,
             completed_at=record.completed_at,
             duration_seconds=record.duration_seconds,
@@ -166,6 +220,7 @@ async def get_research(task_id: str):
         quality_score=record.quality_score,
         model=record.model,
         depth=ResearchDepth(record.depth),
+        template_id=record.template_id,
         created_at=record.created_at,
         completed_at=record.completed_at,
         duration_seconds=record.duration_seconds,
@@ -222,6 +277,8 @@ async def _run_research(
     query: str,
     model: str | None,
     research_type: str = "general",
+    template: ResearchTemplate | None = None,
+    agent_payloads: list[dict] | None = None,
     cancel_event: threading.Event | None = None,
 ):
     """Run the research agent in background and update state via SSE."""
@@ -239,12 +296,20 @@ async def _run_research(
         label = type_labels.get(research_type, "通用研究")
         #写入sse计划阶段
         await sse.send_progress("planning", f"正在分析研究需求 [{label}]，制定研究计划...")
+        if template and agent_payloads:
+            team = "、".join(agent["name"] for agent in agent_payloads)
+            tools = sorted({tool for agent in agent_payloads for tool in agent.get("tools", [])})
+            await sse.send_progress("planning", f"启用模板: {template.name}；团队: {team}")
+            await sse.send_progress("planning", f"可用工具: {', '.join(tools)}")
 
         # Stream agent progress
         async for event in run_research(
             query=query,
             model=model,
             research_type=research_type,
+            agent_payloads=agent_payloads,
+            template_prompt=template.system_prompt if template else None,
+            workflow=template.workflow if template else None,
             cancel_event=cancel_event,
         ):
             if cancel_event and cancel_event.is_set():
@@ -261,7 +326,20 @@ async def _run_research(
             stage = event.get("stage", "searching")
             message = event.get("message", "")
             agent = event.get("agent")
-            await sse.send_progress(stage=stage, message=message, agent=agent)
+            agent_name = event.get("agent_name")
+
+            # Team info event — forward as structured data
+            if stage == "team_info" and event.get("team"):
+                import json
+                await sse.send_progress(
+                    stage="team_info",
+                    message=json.dumps(event["team"], ensure_ascii=False),
+                    agent=None,
+                    agent_name=None,
+                )
+                continue
+                    
+            await sse.send_progress(stage=stage, message=message, agent=agent, agent_name=agent_name)
 
             # Update in-memory state
             if stage == "searching":

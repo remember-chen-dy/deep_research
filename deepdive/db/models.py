@@ -6,11 +6,12 @@ from typing import Optional
 
 from sqlalchemy import (
     Boolean, Column, DateTime, Float, Integer, String, Text, JSON,
-    select, delete, func,
+    select, delete, func, text,
 )
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.orm import DeclarativeBase
 
+from agent.registry import DEFAULT_AGENTS, DEFAULT_TEMPLATES
 from config import get_settings
 
 
@@ -60,6 +61,7 @@ class AgentConfig(Base):
     description = Column(Text, nullable=False)             # 搜索通用网页信息...
     system_prompt = Column(Text, nullable=False)           # 你是一个研究助手...
     tools = Column(JSON, nullable=False, default=list)     # ["tavily_search", "think_tool"]
+    keywords = Column(JSON, nullable=False, default=list)  # ["最新", "趋势", ...] 用于动态路由
     is_active = Column(Boolean, default=True)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
@@ -101,6 +103,50 @@ class Database:
         """创建所有表"""
         async with self.engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+            # Migrate: add keywords column if missing
+            try:
+                await conn.execute(text(
+                    "ALTER TABLE agents ADD COLUMN keywords JSON DEFAULT '[]'"
+                ))
+            except Exception:
+                pass  # Column already exists
+        await self.seed_defaults()
+
+    async def seed_defaults(self):
+        """Insert built-in agents and templates if they are missing."""
+        async with self.session_factory() as session:
+            for agent in DEFAULT_AGENTS.values():
+                existing = await session.get(AgentConfig, agent.id)
+                if existing:
+                    # Sync keywords from code defaults
+                    if not existing.keywords:
+                        existing.keywords = list(agent.keywords)
+                    continue
+                session.add(AgentConfig(
+                    id=agent.id,
+                    name=agent.name,
+                    description=agent.description,
+                    system_prompt=agent.system_prompt,
+                    tools=agent.tools,
+                    keywords=list(agent.keywords),
+                    is_active=True,
+                ))
+
+            for template in DEFAULT_TEMPLATES:
+                existing = await session.get(ResearchTemplate, template["id"])
+                if existing:
+                    continue
+                session.add(ResearchTemplate(
+                    id=template["id"],
+                    name=template["name"],
+                    description=template["description"],
+                    agents=template["agents"],
+                    system_prompt=template.get("system_prompt"),
+                    workflow=template["workflow"],
+                    is_active=True,
+                ))
+
+            await session.commit()
 
     # ─── Research ───
 

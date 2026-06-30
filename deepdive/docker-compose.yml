@@ -1,4 +1,5 @@
 services:
+  # ─── PostgreSQL 数据库 ───
   db:
     image: postgres:16-alpine
     environment:
@@ -8,7 +9,6 @@ services:
     ports:
       - "5432:5432"
     volumes:
-    #绑定挂载postgres_data卷   - /www/wwwroot/majer_back/postgres_data:/var/lib/postgresql/data
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U remember -d deepdive"]
@@ -16,20 +16,39 @@ services:
       timeout: 5s
       retries: 5
 
+  # ─── Redis（语义缓存）───
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
+
+  # ─── DeepDive 应用 ───
   app:
     build: .
     ports:
       - "8000:8000"
     environment:
       DATABASE_URL: postgresql+asyncpg://remember:ServBay.dev@db:5432/deepdive
+      REDIS_URL: redis://redis:6379/0
       LANGCHAIN_TRACING_V2: "true"
     env_file:
       - .env
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     volumes:
       - ./data:/app/data
 
 volumes:
   postgres_data:
+  redis_data:

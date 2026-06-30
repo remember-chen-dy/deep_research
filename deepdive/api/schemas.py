@@ -3,7 +3,7 @@
 from datetime import datetime
 from enum import Enum
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Any, Optional
 
 
 class ResearchDepth(str, Enum):
@@ -47,6 +47,7 @@ class ResearchRequest(BaseModel):
     max_agents: Optional[int] = Field(None, ge=1, le=5, description="Max parallel sub-agents")
     # depth: ResearchDepth = Field(ResearchDepth.STANDARD, description="Research depth level")
     research_type: ResearchType = Field(ResearchType.GENERAL, description="Research type preset")
+    template_id: Optional[str] = Field(None, description="Research template ID")
 
 
 class ExportRequest(BaseModel):
@@ -87,6 +88,8 @@ class ResearchResponse(BaseModel):
     cost: CostInfo = CostInfo()
     model: str = ""
     depth: ResearchDepth = ResearchDepth.STANDARD
+    template_id: Optional[str] = None
+    selected_agents: list[str] = []
     created_at: datetime
     completed_at: Optional[datetime] = None
     duration_seconds: Optional[float] = None
@@ -113,6 +116,7 @@ class SSEProgressEvent(BaseModel):
     stage: str
     message: str
     agent: Optional[str] = None
+    agent_name: Optional[str] = None
     progress: Optional[int] = None  # 0-100
 
 
@@ -148,3 +152,61 @@ class ModelListResponse(BaseModel):
 
     models: list[ModelInfo]
     current: str
+
+
+# ─── Agent / Template API ───
+
+
+class AgentConfigRequest(BaseModel):
+    """Create or update an agent definition."""
+
+    id: str = Field(..., min_length=1, max_length=32)
+    name: str = Field(..., min_length=1, max_length=100)
+    description: str = Field(..., min_length=1)
+    system_prompt: str = Field(..., min_length=1)
+    tools: list[str] = Field(default_factory=list)
+    keywords: list[str] = Field(default_factory=list, description="Keywords for dynamic routing")
+    is_active: bool = True
+
+
+class AgentConfigResponse(AgentConfigRequest):
+    """Agent definition returned to the frontend."""
+
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class ResearchTemplateRequest(BaseModel):
+    """Create or update a research template."""
+
+    id: str = Field(..., min_length=1, max_length=32)
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = None
+    agents: list[str] = Field(default_factory=list)
+    system_prompt: Optional[str] = None
+    workflow: dict[str, Any] = Field(default_factory=dict)
+    is_active: bool = True
+
+
+class ResearchTemplateResponse(ResearchTemplateRequest):
+    """Research template with resolved team metadata."""
+
+    agent_details: list[AgentConfigResponse] = Field(default_factory=list)
+    tools: list[str] = Field(default_factory=list)
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class RouteAgentsRequest(BaseModel):
+    """Preview which agents a template would use for a query."""
+
+    query: str = Field(..., min_length=1, max_length=2000)
+
+
+class RouteAgentsResponse(BaseModel):
+    """Dynamic routing preview."""
+
+    template_id: str
+    selected_agents: list[str]
+    agent_details: list[AgentConfigResponse]
+    tools: list[str]

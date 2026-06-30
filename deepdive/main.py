@@ -1,5 +1,12 @@
 """Application entry point — 启动 FastAPI 服务"""
 
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+env_path = Path(__file__).parent / ".env"
+load_dotenv(env_path)
+
 import uvicorn
 from config import get_settings
 from api.app import app

@@ -28,6 +28,8 @@ export interface ResearchResponse {
   cost: { total_tokens: number; prompt_tokens: number; completion_tokens: number; estimated_cost: number };
   model: string;
   depth: ResearchDepth;
+  template_id: string | null;
+  selected_agents: string[];
   created_at: string;
   completed_at: string | null;
   duration_seconds: number | null;
@@ -55,6 +57,39 @@ export interface ModelListResponse {
   current: string;
 }
 
+export interface AgentConfig {
+  id: string;
+  name: string;
+  description: string;
+  system_prompt: string;
+  tools: string[];
+  keywords: string[];
+  is_active: boolean;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface ResearchTemplate {
+  id: string;
+  name: string;
+  description: string | null;
+  agents: string[];
+  system_prompt: string | null;
+  workflow: Record<string, unknown>;
+  is_active: boolean;
+  agent_details: AgentConfig[];
+  tools: string[];
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface RouteAgentsResponse {
+  template_id: string;
+  selected_agents: string[];
+  agent_details: AgentConfig[];
+  tools: string[];
+}
+
 // ─── Helpers ───
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -71,6 +106,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json();
 }
 
+// ─── Agents ───
+
+export async function listAgents(activeOnly = true): Promise<AgentConfig[]> {
+  return request(`/agents?active_only=${activeOnly}`);
+}
+
 // ─── Research ───
 
 export async function createResearch(opts: {
@@ -78,6 +119,7 @@ export async function createResearch(opts: {
   model?: string;
   depth?: ResearchDepth;
   research_type?: ResearchType;
+  template_id?: string;
   signal?: AbortSignal;
 }): Promise<ResearchResponse> {
   return request('/research/chatmodel', {
@@ -88,6 +130,7 @@ export async function createResearch(opts: {
       model: opts.model ?? null,
       depth: opts.depth ?? 'standard',
       research_type: opts.research_type ?? 'general',
+      template_id: opts.template_id ?? opts.research_type ?? 'general',
     }),
   });
 }
@@ -108,12 +151,24 @@ export async function cancelResearch(taskId: string): Promise<ResearchResponse> 
   return request(`/research/${taskId}/cancel`, { method: 'POST' });
 }
 
+export async function listTemplates(): Promise<ResearchTemplate[]> {
+  return request('/templates');
+}
+
+export async function routeTemplateAgents(templateId: string, query: string): Promise<RouteAgentsResponse> {
+  return request(`/templates/${templateId}/route`, {
+    method: 'POST',
+    body: JSON.stringify({ query }),
+  });
+}
+
 // ─── SSE stream ───
 
 export interface SSEProgressEvent {
   stage: string;
   message: string;
   agent?: string;
+  agent_name?: string;
   progress?: number;
 }
 

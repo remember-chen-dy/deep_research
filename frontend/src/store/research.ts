@@ -8,7 +8,11 @@ import {
   cancelResearch,
   createResearch,
   getResearch,
+  listTemplates,
+  routeTemplateAgents,
   streamResearch,
+  type AgentConfig,
+  type ResearchTemplate,
   type ResearchType,
   type SSEDoneEvent,
   type SSEProgressEvent,
@@ -17,11 +21,24 @@ import type { ResearchResult } from '@/hooks/useResearch';
 
 const TASK_KEY = 'deepdive_active_task';
 
+export interface AgentStatus {
+  id: string;
+  name: string;
+  description: string;
+  tools: string[];
+  status: 'idle' | 'working' | 'done';
+  lastMessage: string;
+}
+
 export interface ResearchState {
   // Input state
   query: string;
   researchType: ResearchType;
+  templateId: string;
   model: string;
+  templates: ResearchTemplate[];
+  selectedTeam: AgentConfig[];
+  selectedTools: string[];
 
   // Task state
   taskId: string | null;
@@ -29,14 +46,17 @@ export interface ResearchState {
   currentStage: string | null;
   progressMessages: string[];
   rawSSELog: string[];
+  agentStatuses: Record<string, AgentStatus>;
   result: ResearchResult | null;
   error: string | null;
 
   // Actions
   setQuery: (q: string) => void;
-  setResearchType: (t: ResearchType) => void;
+  setResearchType: (t: ResearchType, templateId?: string) => void;
   setModel: (m: string) => void;
-  startResearch: (query: string, type: ResearchType) => Promise<void>;
+  loadTemplates: () => Promise<void>;
+  previewTeam: (query?: string, templateId?: string) => Promise<void>;
+  startResearch: (query: string, type: ResearchType, templateId?: string) => Promise<void>;
   stopResearch: () => Promise<void>;
   reconnect: (taskId: string) => Promise<void>;
   reset: () => void;
@@ -61,27 +81,82 @@ function resultFromResponse(final: Awaited<ReturnType<typeof getResearch>>): Res
 }
 
 function formatProgress(e: SSEProgressEvent): string {
-  const prefix = e.agent ? `[${e.agent}] ` : '';
+  const agentLabel = e.agent_name || e.agent;
+  const prefix = agentLabel ? `[${agentLabel}] ` : '';
   return e.message ? `${prefix}${e.message}` : `${prefix}${e.stage}`;
 }
 
 export const useResearchStore = create<ResearchState>((set) => ({
   query: '',
   researchType: 'general',
+  templateId: 'general',
   model: 'mimo-v2.5-pro',
+  templates: [],
+  selectedTeam: [],
+  selectedTools: [],
   taskId: null,
   status: 'idle',
   currentStage: null,
   progressMessages: [],
   rawSSELog: [],
+  agentStatuses: {},
   result: null,
   error: null,
 
   setQuery: (q) => set({ query: q }),
-  setResearchType: (t) => set({ researchType: t }),
+  setResearchType: (t, templateId = t) => {
+    const template = useResearchStore.getState().templates.find((item) => item.id === templateId);
+    set({
+      researchType: t,
+      templateId,
+      selectedTeam: template?.agent_details ?? [],
+      selectedTools: template?.tools ?? [],
+    });
+  },
   setModel: (m) => set({ model: m }),
 
-  startResearch: async (query: string, type: ResearchType) => {
+  loadTemplates: async () => {
+    const templates = await listTemplates();
+    const state = useResearchStore.getState();
+    const activeTemplate = templates.find((item) => item.id === state.templateId) ?? templates[0];
+    set({
+      templates,
+      researchType: (activeTemplate?.id as ResearchType) ?? state.researchType,
+      templateId: activeTemplate?.id ?? state.templateId,
+      selectedTeam: activeTemplate?.agent_details ?? [],
+      selectedTools: activeTemplate?.tools ?? [],
+    });
+  },
+
+  previewTeam: async (query?: string, templateId?: string) => {
+    const state = useResearchStore.getState();
+    const activeTemplateId = templateId ?? state.templateId;
+    const text = (query ?? state.query).trim();
+    const template = state.templates.find((item) => item.id === activeTemplateId);
+
+    if (!text) {
+      set({
+        selectedTeam: template?.agent_details ?? [],
+        selectedTools: template?.tools ?? [],
+      });
+      return;
+    }
+
+    try {
+      const routed = await routeTemplateAgents(activeTemplateId, text);
+      set({
+        selectedTeam: routed.agent_details,
+        selectedTools: routed.tools,
+      });
+    } catch {
+      set({
+        selectedTeam: template?.agent_details ?? [],
+        selectedTools: template?.tools ?? [],
+      });
+    }
+  },
+
+  startResearch: async (query: string, type: ResearchType, templateId?: string) => {
     // Clean up any existing SSE
     sseCleanup?.();
     sseCleanup = null;
@@ -91,10 +166,12 @@ export const useResearchStore = create<ResearchState>((set) => ({
     set({
       query,
       researchType: type,
+      templateId: templateId ?? type,
       status: 'running',
       currentStage: 'planning',
       progressMessages: [],
       rawSSELog: [],
+      agentStatuses: {},
       result: null,
       error: null,
     });
@@ -104,6 +181,7 @@ export const useResearchStore = create<ResearchState>((set) => ({
       const task = await createResearch({
         query,
         research_type: type,
+        template_id: templateId ?? useResearchStore.getState().templateId,
         model: useResearchStore.getState().model,
         signal: createController.signal,
       });
@@ -123,11 +201,53 @@ export const useResearchStore = create<ResearchState>((set) => ({
           const message = formatProgress(e);
           const raw = `[${e.stage}] ${e.message || '(no message)'}`;
           console.log('SSE progress:', e);
-          set((s) => ({
-            currentStage: e.stage,
-            progressMessages: [...s.progressMessages, message],
-            rawSSELog: [...s.rawSSELog, raw],
-          }));
+
+          // Handle team_info event — populate agentStatuses
+          if (e.stage === 'team_info') {
+            try {
+              const team = JSON.parse(e.message) as Array<{ id: string; name: string; description: string; tools: string[] }>;
+              const statuses: Record<string, AgentStatus> = {};
+              for (const agent of team) {
+                statuses[agent.id] = { ...agent, status: 'idle', lastMessage: '' };
+              }
+              set((s) => ({
+                currentStage: e.stage,
+                progressMessages: [...s.progressMessages, message],
+                rawSSELog: [...s.rawSSELog, raw],
+                agentStatuses: statuses,
+              }));
+            } catch {
+              set((s) => ({
+                currentStage: e.stage,
+                progressMessages: [...s.progressMessages, message],
+                rawSSELog: [...s.rawSSELog, raw],
+              }));
+            }
+            return;
+          }
+
+          // Track per-agent status
+          set((s) => {
+            const updates: Partial<ResearchState> = {
+              currentStage: e.stage,
+              progressMessages: [...s.progressMessages, message],
+              rawSSELog: [...s.rawSSELog, raw],
+            };
+
+            if (e.agent && s.agentStatuses[e.agent]) {
+              const newStatuses = { ...s.agentStatuses };
+              const agentId = e.agent;
+              const isDone = e.message?.startsWith('✅');
+              newStatuses[agentId] = {
+                ...newStatuses[agentId],
+                status: isDone ? 'done' : 'working',
+                lastMessage: e.message || e.stage,
+              };
+              updates.agentStatuses = newStatuses;
+            }
+
+            return updates as ResearchState;
+          });
         },
         async onDone(e: SSEDoneEvent) {
           console.log('[SSE] onDone triggered');
@@ -279,11 +399,48 @@ export const useResearchStore = create<ResearchState>((set) => ({
           const message = formatProgress(e);
           const raw = `[${e.stage}] ${e.message || '(no message)'}`;
           console.log('SSE progress (reconnect):', e);
-          set((s) => ({
-            currentStage: e.stage,
-            progressMessages: [...s.progressMessages, message],
-            rawSSELog: [...s.rawSSELog, raw],
-          }));
+
+          if (e.stage === 'team_info') {
+            try {
+              const team = JSON.parse(e.message) as Array<{ id: string; name: string; description: string; tools: string[] }>;
+              const statuses: Record<string, AgentStatus> = {};
+              for (const agent of team) {
+                statuses[agent.id] = { ...agent, status: 'idle', lastMessage: '' };
+              }
+              set((s) => ({
+                currentStage: e.stage,
+                progressMessages: [...s.progressMessages, message],
+                rawSSELog: [...s.rawSSELog, raw],
+                agentStatuses: statuses,
+              }));
+            } catch {
+              set((s) => ({
+                currentStage: e.stage,
+                progressMessages: [...s.progressMessages, message],
+                rawSSELog: [...s.rawSSELog, raw],
+              }));
+            }
+            return;
+          }
+
+          set((s) => {
+            const updates: Partial<ResearchState> = {
+              currentStage: e.stage,
+              progressMessages: [...s.progressMessages, message],
+              rawSSELog: [...s.rawSSELog, raw],
+            };
+            if (e.agent && s.agentStatuses[e.agent]) {
+              const newStatuses = { ...s.agentStatuses };
+              const isDone = e.message?.startsWith('✅');
+              newStatuses[e.agent] = {
+                ...newStatuses[e.agent],
+                status: isDone ? 'done' : 'working',
+                lastMessage: e.message || e.stage,
+              };
+              updates.agentStatuses = newStatuses;
+            }
+            return updates as ResearchState;
+          });
         },
         async onDone(e: SSEDoneEvent) {
           if (e.status === 'cancelled') {
@@ -341,11 +498,15 @@ export const useResearchStore = create<ResearchState>((set) => ({
     set({
       query: '',
       researchType: 'general',
+      templateId: 'general',
+      selectedTeam: useResearchStore.getState().templates.find((item) => item.id === 'general')?.agent_details ?? [],
+      selectedTools: useResearchStore.getState().templates.find((item) => item.id === 'general')?.tools ?? [],
       taskId: null,
       status: 'idle',
       currentStage: null,
       progressMessages: [],
       rawSSELog: [],
+      agentStatuses: {},
       result: null,
       error: null,
     });
